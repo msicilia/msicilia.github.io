@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cohort-bench: building a case from a published study</title>
+<style>
+  :root {
+    --ink: #1f2328; --muted: #5b6470; --line: #d8dde3; --bg: #ffffff; --soft: #f5f7f9;
+    --blue: #2f6db5; --blue-soft: #e5eef8;
+    --green: #2e7d4f; --green-soft: #e3f2e8;
+    --red: #b3412f; --red-soft: #f8e4e0;
+    --amber: #a86b00; --amber-soft: #fbf0d9;
+    --gray: #8a939e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  main { max-width: 920px; margin: 0 auto; padding: 40px 24px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 22px; margin: 56px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 28px 0 8px; }
+  p { margin: 8px 0; }
+  .sub { color: var(--muted); margin-bottom: 24px; }
+  .num { display: inline-block; width: 28px; height: 28px; border-radius: 50%; background: var(--ink);
+         color: #fff; text-align: center; line-height: 28px; font-size: 14px; margin-right: 8px; }
+  code, pre { font: 13.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+  pre { white-space: pre-wrap; background: #1e2329; color: #e6e9ed; padding: 14px 16px; border-radius: 8px; overflow-x: auto; }
+  pre .ok { color: #7fd19b; } pre .fail { color: #ff8f7a; } pre .dim { color: #8b96a3; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 14px 0; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: var(--bg); }
+  .card h4 { margin: 0 0 4px; font-size: 15px; }
+  .card p { margin: 0; font-size: 14px; color: var(--muted); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 680px) { .two { grid-template-columns: 1fr; } }
+  ul.yes, ul.no { list-style: none; padding: 0; margin: 0; }
+  ul.yes li, ul.no li { padding: 5px 0 5px 26px; position: relative; font-size: 15px; }
+  ul.yes li::before { content: "✓"; position: absolute; left: 4px; color: var(--green); font-weight: 700; }
+  ul.no li::before { content: "✕"; position: absolute; left: 4px; color: var(--red); font-weight: 700; }
+  blockquote { margin: 10px 0; padding: 10px 16px; background: var(--soft); border-left: 3px solid var(--gray);
+               border-radius: 0 8px 8px 0; font-size: 15px; }
+  blockquote .src { display: block; color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  mark { padding: 0 3px; border-radius: 3px; }
+  mark.e { background: var(--blue-soft); } mark.i { background: var(--red-soft); }
+  mark.o { background: var(--green-soft); } mark.n { background: var(--amber-soft); }
+  .k { font-weight: 600; font-size: 12px; vertical-align: super; margin-left: 2px; }
+  .k.e { color: var(--blue); } .k.i { color: var(--red); } .k.o { color: var(--green); } .k.n { color: var(--amber); }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; margin: 10px 0; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .dec { border-left: 3px solid var(--amber); }
+  .dec h4 { color: var(--amber); }
+  .dec p { color: var(--ink); }
+  .dec .q { color: var(--muted); font-style: italic; }
+  .out { font-size: 14px; color: var(--muted); border-left: 3px solid var(--ink); padding: 2px 10px; margin: 12px 0 4px; }
+  .out b { color: var(--ink); }
+  details.step { border: 1px solid var(--line); border-radius: 10px; padding: 0 18px; margin: 10px 0; }
+  details.step[open] { padding-bottom: 14px; }
+  details.step > summary { list-style: none; cursor: pointer; padding: 12px 0; }
+  details.step > summary::-webkit-details-marker, details.file > summary::-webkit-details-marker { display: none; }
+  details.step > summary h3 { display: inline; margin: 0; }
+  details.step > summary::after { content: "▸"; float: right; color: var(--muted); font-size: 18px; line-height: 28px; }
+  details.step[open] > summary::after { content: "▾"; }
+  details.file { margin: 10px 0; }
+  details.file > summary { list-style: none; cursor: pointer; font-size: 14px; color: var(--blue); }
+  details.file > summary::before { content: "▸ "; }
+  details.file[open] > summary::before { content: "▾ "; }
+  details.file pre { margin-top: 6px; max-height: 480px; overflow: auto; }
+  .toggle { font-size: 14px; } .toggle a { color: var(--blue); }
+  .note { background: var(--amber-soft); border-radius: 8px; padding: 10px 14px; font-size: 15px; margin: 14px 0; }
+  .check li { list-style: none; margin: 4px 0; }
+  .check li::before { content: "☐ "; color: var(--muted); }
+  .check { padding-left: 4px; }
+  svg text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  figure { margin: 16px 0; }
+  figcaption { color: var(--muted); font-size: 13.5px; margin-top: 4px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; font-size: 13px; color: var(--muted); }
+  .legend i { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Building a benchmark case from a published study</h1>
+
+<!-- ============================================================ -->
+<h2>About the benchmark</h2>
+<p>A benchmark is a fixed set of tasks with known answers and a fixed scoring procedure, used to compare systems on equal
+terms. <b>cohort-bench</b> measures how well automated systems, typically based on language models, turn a cohort
+description into an executable OHDSI cohort definition on the OMOP CDM.</p>
+
+<div class="cards">
+  <div class="card"><h4>Task</h4>
+    <p>Cohort description in; Circe JSON out, or an abstention.</p></div>
+  <div class="card"><h4>Scoring</h4>
+    <p>Concept sets, and behaviour on synthetic test patients. Runs locally.</p></div>
+  <div class="card"><h4>Users</h4>
+    <p>Developers of cohort-generation systems and researchers evaluating them.</p></div>
+</div>
+
+<!-- ============================================================ -->
+<h2>Structure of a case</h2>
+<p>A case is one cohort from a published study, represented as three artefacts:</p>
+
+<figure>
+<svg viewBox="0 0 860 200" width="100%" role="img" aria-label="The paper yields a description, a reference definition and test patients; the check command tests the reference on the patients">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a939e"/></marker>
+  </defs>
+  <rect x="10" y="62" width="130" height="76" rx="10" fill="#f5f7f9" stroke="#d8dde3"/>
+  <text x="75" y="95" text-anchor="middle" font-size="16" font-weight="600">Paper</text>
+  <text x="75" y="116" text-anchor="middle" font-size="13" fill="#5b6470">Methods</text>
+
+  <line x1="140" y1="100" x2="205" y2="40" stroke="#8a939e" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="140" y1="100" x2="205" y2="100" stroke="#8a939e" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="140" y1="100" x2="205" y2="160" stroke="#8a939e" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="210" y="14" width="300" height="52" rx="8" fill="#e5eef8" stroke="#2f6db5"/>
+  <text x="225" y="36" font-size="14.5" font-weight="600" fill="#2f6db5">1 · Description</text>
+  <text x="225" y="55" font-size="13" fill="#1f2328">verbatim text · the only input a system sees</text>
+
+  <rect x="210" y="74" width="300" height="52" rx="8" fill="#fbf0d9" stroke="#a86b00"/>
+  <text x="225" y="96" font-size="14.5" font-weight="600" fill="#a86b00">2 · Reference (Circe JSON)</text>
+  <text x="225" y="115" font-size="13" fill="#1f2328">the gold definition, written by the annotator</text>
+
+  <rect x="210" y="134" width="300" height="52" rx="8" fill="#e3f2e8" stroke="#2e7d4f"/>
+  <text x="225" y="156" font-size="14.5" font-weight="600" fill="#2e7d4f">3 · Test patients</text>
+  <text x="225" y="175" font-size="13" fill="#1f2328">15–40 synthetic, each at one boundary</text>
+
+  <line x1="510" y1="100" x2="585" y2="100" stroke="#8a939e" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="510" y1="160" x2="585" y2="112" stroke="#8a939e" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="590" y="62" width="260" height="76" rx="10" fill="#1e2329"/>
+  <text x="605" y="92" font-size="14" fill="#e6e9ed" font-family="ui-monospace, Menlo, monospace">cohort-bench check</text>
+  <text x="605" y="118" font-size="13" fill="#7fd19b">reference passes every patient</text>
+</svg>
+</figure>
+
+<p>A system under evaluation receives the <b>description</b> and returns a cohort definition. It scores fully when its
+definition yields the same result as the <b>reference</b> on every <b>test patient</b>. A paper that defines two cohorts yields two cases.</p>
+
+<p>On disk, a case is a directory in <code>bench/cases/</code> with four files:</p>
+<table>
+  <tr><th>File</th><th>Content</th></tr>
+  <tr><td><code>case.yaml</code></td><td>the case itself: source, description and the criteria behind the reference (fields below)</td></tr>
+  <tr><td><code>reference.json</code></td><td>reference cohort definition, in Circe JSON</td></tr>
+  <tr><td><code>patients.yaml</code></td><td>test patients, each with its expected result</td></tr>
+  <tr><td><code>vocabulary.yaml</code></td><td>the OMOP concepts the test patients use, with their hierarchy</td></tr>
+</table>
+<p>Fields of <code>case.yaml</code>, and who sees them once the benchmark is released:</p>
+<table>
+  <tr><th>Fields</th><th>Content</th><th>Released</th></tr>
+  <tr><td><code>id</code>, <code>split</code>, <code>tier</code>, <code>licence</code>, <code>vocabulary_version</code></td><td>case name; dev (public) or test (sealed); licence of the source; OMOP vocabulary version</td><td>yes</td></tr>
+  <tr><td><code>source</code>, <code>target</code>, <code>source_text</code></td><td>the paper; which of its cohorts; the verbatim excerpts</td><td><code>source</code> only</td></tr>
+  <tr><td><code>description</code></td><td>target and excerpts as a single text</td><td>yes: the only input a system receives</td></tr>
+  <tr><td><code>criteria</code>, <code>decisions</code>, <code>patient_defaults</code></td><td>numbered criteria with their quotes; interpretation choices; default observation period of the test patients</td><td>with the answer (sealed in test)</td></tr>
+  <tr><td><code>authoring</code></td><td>author, explanation of validator warnings, second reviewer (internal tracking)</td><td>no</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2>Tools</h2>
+<p>Writing a case requires no system to evaluate and no run of the benchmark. One command is used,
+<code>check</code>, from the benchmark repository: it loads a case directory, builds a small OMOP database containing only
+that case's test patients, runs the reference definition on it, and reports, patient by patient, whether the result matches
+the expected one. With <code style="white-space:nowrap">--readable</code> it also prints the reference definition in natural language.</p>
+<pre>cd bench
+uv sync                                       <span class="dim"># once: installs the tools (requires uv)</span>
+uv run cohort-bench check cases/&lt;case_id&gt;     <span class="dim"># test a case</span></pre>
+<p>Everything runs locally; nothing is sent to an external service. Concepts are looked up in Athena (step 3) through a
+web browser.</p>
+
+<!-- ============================================================ -->
+<h2>Eligible sources</h2>
+<div class="two">
+  <div class="card"><ul class="yes">
+    <li>Observational studies on electronic health records, primary care data or registries</li>
+    <li>Cohort defined in prose in the Methods section</li>
+    <li>Open licence, preferably CC-BY (PLoS, BMJ Open, BMC)</li>
+    <li>Any publication year</li>
+  </ul></div>
+  <div class="card"><ul class="no">
+    <li>OHDSI studies, or any study that publishes its ATLAS definition or SQL: the answer is already online</li>
+    <li>Clinical trials</li>
+    <li>Definitions given by reference only ("as previously described [12]")</li>
+    <li>Criteria based on free text or imaging</li>
+  </ul></div>
+</div>
+<p>Some papers list the diagnosis or drug codes they used (ICD, Read, ATC…) in supplementary tables. These lists are not
+used: the reference is built only from the Methods text, which is the same information the system under evaluation receives.</p>
+
+<!-- ============================================================ -->
+<h2>Worked example</h2>
+<p>Shah et al., <i>Threshold haemoglobin levels and the prognosis of stable coronary disease</i>, PLoS Medicine 2011
+(<a href="https://doi.org/10.1371/journal.pmed.1000439">doi:10.1371/journal.pmed.1000439</a>), CC-BY. The paper defines two
+cohorts, new-onset stable angina and <b>first myocardial infarction (MI)</b>. The example covers the second.</p>
+<p>The R001 directory (<code>bench/cases/R001_shah2011_first_mi/</code>) serves as the template. Each step below writes
+part of the four case files, named in its <b>Output</b> line. When a later step reveals an error, the step that produced the faulty output is redone.</p>
+
+<p class="toggle"><a href="#" data-open="1">Expand all steps</a> · <a href="#" data-open="0">Collapse all</a></p>
+<details class="step">
+<summary><h3><span class="num">1</span>Text extraction</h3></summary>
+<p class="out"><b>Output</b> · <code>case.yaml</code>: <code>source</code>, <code>source_text</code> (excerpts with section), <code>target</code>, <code>description</code>, <code>authoring.author</code></p>
+<p>Every sentence that determines who enters the cohort and when is copied <b>verbatim</b>, with its section. Analysis
+details are left out. The text is neither summarised nor corrected. The description given to a system consists of one
+sentence naming the target cohort, followed by these excerpts.</p>
+
+<blockquote>Among GPRD patients aged 35 to 90, we defined two study populations on the basis of coded diagnoses between
+2001–2006: firstly, patients with new onset stable angina and no previous acute coronary syndrome (ACS), and secondly,
+patients with a first MI. The date of the earliest stable angina or MI diagnosis for each patient was designated the "index date."
+<span class="src">Methods · Study Populations, paragraph 2</span></blockquote>
+
+<blockquote>From both populations we excluded patients who died within 7 d of the index date, patients with other cardiac
+conditions prior to the index date (myocarditis, endocarditis, pericarditis, valve disease, or congenital cardiac
+abnormalities), and patients who were pregnant less than 3 mo before the index date.
+<span class="src">Methods · Study Populations, paragraph 4</span></blockquote>
+
+<blockquote>We limited follow-up to the time when the patient was registered and data from the practice fulfilled GPRD
+standards of data completeness. We excluded patients who were not registered with the practice for a minimum of 3 mo
+before and 3 mo after the index date (unless they died within that time).
+<span class="src">Methods · Follow-up and Endpoints, paragraph 1</span></blockquote>
+
+<details class="file"><summary>R001 · <code>case.yaml</code> · <code>source</code>, <code>target</code>, <code>source_text</code>, <code>description</code></summary>
+<pre>source:
+  type: paper
+  citation: &gt;-
+    Shah AD, Nicholas O, Timmis AD, Feder G, Abrams KR, Chen R, Hingorani AD, Hemingway H.
+    Threshold haemoglobin levels and the prognosis of stable coronary disease: two new cohorts
+    and a systematic review and meta-analysis. PLoS Med. 2011;8(5):e1000439.
+  doi: 10.1371/journal.pmed.1000439
+  pmcid: PMC3104976
+  cohorts_in_paper: 2      # new onset stable angina; first MI. This item is the second.
+
+# What the model is asked to build.
+target: &quot;The first myocardial infarction (MI) population.&quot;
+
+# Verbatim excerpts from the paper that define the cohort, in reading order. Only the main text;
+# supplements and code lists are not used.
+source_text:
+  - section: &quot;Methods / Study Populations, paragraph 2&quot;
+    text: &gt;-
+      Among GPRD patients aged 35 to 90, we defined two study populations on the basis of coded
+      diagnoses between 2001–2006: firstly, patients with new onset stable angina and no previous
+      acute coronary syndrome (ACS), and secondly, patients with a first MI. The date of the
+      earliest stable angina or MI diagnosis for each patient was designated the &quot;index date.&quot;
+  - section: &quot;Methods / Study Populations, paragraph 4&quot;
+    text: &gt;-
+      From both populations we excluded patients who died within 7 d of the index date, patients
+      with other cardiac conditions prior to the index date (myocarditis, endocarditis,
+      pericarditis, valve disease, or congenital cardiac abnormalities), and patients who were
+      pregnant less than 3 mo before the index date.
+  - section: &quot;Methods / Follow-up and Endpoints, paragraph 1&quot;
+    text: &gt;-
+      We limited follow-up to the time when the patient was registered and data from the practice
+      fulfilled GPRD standards of data completeness. We excluded patients who were not registered
+      with the practice for a minimum of 3 mo before and 3 mo after the index date (unless they
+      died within that time).
+
+# The text the model receives: target + excerpts.
+description: |-
+  Build the following cohort: the first myocardial infarction (MI) population.
+
+  The study defines it as follows (excerpts from its methods section):
+
+  &quot;Among GPRD patients aged 35 to 90, we defined two study populations on the basis of coded diagnoses between 2001–2006: firstly, patients with new onset stable angina and no previous acute coronary syndrome (ACS), and secondly, patients with a first MI. The date of the earliest stable angina or MI diagnosis for each patient was designated the &quot;index date.&quot;&quot;
+
+  &quot;From both populations we excluded patients who died within 7 d of the index date, patients with other cardiac conditions prior to the index date (myocarditis, endocarditis, pericarditis, valve disease, or congenital cardiac abnormalities), and patients who were pregnant less than 3 mo before the index date.&quot;
+
+  &quot;We limited follow-up to the time when the patient was registered and data from the practice fulfilled GPRD standards of data completeness. We excluded patients who were not registered with the practice for a minimum of 3 mo before and 3 mo after the index date (unless they died within that time).&quot;</pre>
+</details>
+</details>
+
+<details class="step">
+<summary><h3><span class="num">2</span>Criteria and decisions</h3></summary>
+<p class="out"><b>Output</b> · <code>case.yaml</code>: <code>criteria</code> (E1–E3, O1–O2, X1–X3, S1, each with its quote), <code>decisions</code> (D1–D7, N1–N2)</p>
+<p>Each excerpt is split into numbered criteria, each linked to the words it comes from: <b>E</b> entry event, <b>O</b> required observation, <b>X</b> exclusion, <b>S</b> exit. <b>N</b> marks text with no counterpart in OMOP.</p>
+
+<blockquote>Among GPRD patients <mark class="e">aged 35 to 90</mark><span class="k e">E3</span>, we defined two study populations on the basis of coded diagnoses
+<mark class="e">between 2001–2006</mark><span class="k e">E2</span>: […] and secondly, <mark class="e">patients with a first MI</mark><span class="k e">E1</span>. The date of the earliest stable angina or MI diagnosis for each patient was designated the "index date."
+<span class="src">Methods · Study Populations, paragraph 2</span></blockquote>
+
+<blockquote>From both populations we excluded <mark class="i">patients who died within 7 d of the index date</mark><span class="k i">X1</span>, <mark class="i">patients with other cardiac conditions prior to the index date (myocarditis, endocarditis, pericarditis, valve disease, or congenital cardiac abnormalities)</mark><span class="k i">X2</span>, and
+<mark class="i">patients who were pregnant less than 3 mo before the index date</mark><span class="k i">X3</span>.
+<span class="src">Methods · Study Populations, paragraph 4</span></blockquote>
+
+<blockquote>We limited follow-up to the time when the patient was registered<span class="k o">S1</span> and <mark class="n">data from the practice fulfilled GPRD standards of data completeness</mark><span class="k n">N1</span>. We excluded patients who were not registered with the practice for a minimum of <mark class="o">3 mo before</mark><span class="k o">O1</span> and <mark class="o">3 mo after the index date (unless they died within that time)</mark><span class="k o">O2</span>.
+<span class="src">Methods · Follow-up and Endpoints, paragraph 1</span></blockquote>
+
+<p class="legend"><span><i style="background:var(--blue-soft)"></i>entry</span><span><i style="background:var(--red-soft)"></i>exclusion</span><span><i style="background:var(--green-soft)"></i>required observation</span><span><i style="background:var(--amber-soft)"></i>not representable in OMOP</span></p>
+
+<p>The resulting cohort, around the index date:</p>
+
+<figure>
+<svg viewBox="0 0 860 340" width="100%" role="img" aria-label="Criteria of the first-MI cohort on a timeline">
+  <defs>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#f8e4e0"/><line x1="0" y1="0" x2="0" y2="6" stroke="#b3412f" stroke-width="1.2" opacity=".5"/></pattern>
+  </defs>
+  <line x1="40" y1="290" x2="840" y2="290" stroke="#8a939e"/>
+  <line x1="480" y1="22" x2="480" y2="296" stroke="#2f6db5" stroke-width="2"/>
+  <text x="480" y="332" text-anchor="middle" font-size="13" font-weight="600" fill="#2f6db5">index: first MI</text>
+  <line x1="360" y1="286" x2="360" y2="294" stroke="#8a939e"/><text x="360" y="308" text-anchor="middle" font-size="12" fill="#5b6470">day −90</text>
+  <line x1="520" y1="286" x2="520" y2="294" stroke="#8a939e"/><text x="522" y="308" text-anchor="middle" font-size="12" fill="#5b6470">+7</text>
+  <line x1="660" y1="286" x2="660" y2="294" stroke="#8a939e"/><text x="660" y="308" text-anchor="middle" font-size="12" fill="#5b6470">+90</text>
+  <text x="44" y="308" font-size="12" fill="#5b6470">entire record</text>
+  <text x="836" y="308" text-anchor="end" font-size="12" fill="#5b6470">end of observation</text>
+
+  <circle cx="480" cy="40" r="7" fill="#2f6db5"/>
+  <text x="494" y="36" font-size="13"><tspan font-weight="600" fill="#2f6db5">E1–E3</tspan> first MI in the record (2001–2006, age 35–90)</text>
+
+  <rect x="360" y="62" width="120" height="22" rx="4" fill="#e3f2e8" stroke="#2e7d4f"/>
+  <text x="352" y="78" text-anchor="end" font-size="13"><tspan font-weight="600" fill="#2e7d4f">O1</tspan> observed for at least 90 days before</text>
+
+  <rect x="40" y="98" width="438" height="22" rx="4" fill="url(#hatch)" stroke="#b3412f"/>
+  <text x="50" y="114" font-size="13"><tspan font-weight="600" fill="#b3412f">X2</tspan> never before: any of the 5 listed cardiac conditions</text>
+
+  <rect x="360" y="134" width="118" height="22" rx="4" fill="url(#hatch)" stroke="#b3412f"/>
+  <text x="352" y="150" text-anchor="end" font-size="13"><tspan font-weight="600" fill="#b3412f">X3</tspan> no pregnancy record (days −90 to −1)</text>
+
+  <rect x="480" y="170" width="42" height="22" rx="4" fill="url(#hatch)" stroke="#b3412f"/>
+  <text x="532" y="186" font-size="13"><tspan font-weight="600" fill="#b3412f">X1</tspan> no death on days 0 to 7</text>
+
+  <rect x="480" y="206" width="180" height="22" rx="4" fill="#e3f2e8" stroke="#2e7d4f"/>
+  <text x="670" y="222" font-size="13"><tspan font-weight="600" fill="#2e7d4f">O2</tspan> observed up to day 90…</text>
+  <text x="670" y="240" font-size="13" fill="#5b6470">… or death before day 90</text>
+
+  <rect x="480" y="254" width="360" height="22" rx="4" fill="#d8dde3"/>
+  <text x="490" y="270" font-size="13"><tspan font-weight="600">S1</tspan> in the cohort until the end of observation</text>
+</svg>
+<figcaption>Green: required. Red hatching: excluding. N1 ("data completeness") has no OMOP counterpart; the observation period serves that purpose.</figcaption>
+</figure>
+
+<p>The text rarely determines the definition completely. Each choice it leaves open is recorded as a <b>decision</b>: the
+question, the option chosen, and the reason. Three sentences produced seven decisions. The four most likely to recur:</p>
+
+<div class="cards">
+  <div class="card dec"><h4>D1 · History codes</h4>
+    <p class="q">Is "Old myocardial infarction" an MI event?</p>
+    <p>No: it records history, not an event. Excluded from the concept set, although SNOMED places it under "Myocardial infarction".</p></div>
+  <div class="card dec"><h4>D4 · Interval bounds</h4>
+    <p class="q">"Within 7 d": is day 7 included?</p>
+    <p>Yes: days 0 to 7. Likewise for age: 35 and 90 are included.</p></div>
+  <div class="card dec"><h4>D5 · "Prior to"</h4>
+    <p class="q">Does it include the index day? The entire record?</p>
+    <p>The index day is not included. The look-back covers the entire record.</p></div>
+  <div class="card dec"><h4>D7 · "Unless"</h4>
+    <p class="q">"3 mo after (unless they died)"</p>
+    <p>An OR rule: 90 days of observation <b>or</b> death. Without it, patients dying on days 8–89 are lost.</p></div>
+</div>
+<details class="file"><summary>R001 · <code>case.yaml</code> · <code>criteria</code>, <code>decisions</code></summary>
+<pre># Criteria of the reference definition. `quote` ties each one to the excerpt it comes from;
+# `decision` points to the interpretation recorded below, when the text left a choice.
+criteria:
+  - {id: E1, text: &quot;Entry: earliest MI diagnosis in the whole record (concept set 0)&quot;, quote: &quot;patients with a first MI ... earliest ... MI diagnosis&quot;, decision: [D1]}
+  - {id: E2, text: &quot;Index date between 2001-01-01 and 2006-12-31, both included&quot;, quote: &quot;coded diagnoses between 2001–2006&quot;, decision: [D2]}
+  - {id: E3, text: &quot;Age 35 to 90 at index, both included (Circe: year of index minus year of birth)&quot;, quote: &quot;aged 35 to 90&quot;, decision: [D3]}
+  - {id: O1, text: &quot;At least 90 days of observation before index&quot;, quote: &quot;registered ... a minimum of 3 mo before&quot;}
+  - {id: X1, text: &quot;No death in days 0 to 7 after index&quot;, quote: &quot;died within 7 d of the index date&quot;, decision: [D4]}
+  - {id: X2, text: &quot;No myocarditis, endocarditis, pericarditis, heart valve disorder or congenital heart disease before index (concept set 1, whole record, index day not included)&quot;, quote: &quot;other cardiac conditions prior to the index date&quot;, decision: [D5]}
+  - {id: X3, text: &quot;No pregnancy record in the 90 days before index (days -90 to -1)&quot;, quote: &quot;pregnant less than 3 mo before the index date&quot;, decision: [D6]}
+  - {id: O2, text: &quot;Observation continues at least 90 days after index, OR death within 90 days after index&quot;, quote: &quot;3 mo after the index date (unless they died within that time)&quot;, decision: [D7]}
+  - {id: S1, text: &quot;Exit at end of the observation period containing the index&quot;, quote: &quot;We limited follow-up to the time when the patient was registered&quot;}
+
+decisions:
+  - id: D1
+    question: &quot;Which codes count as an MI diagnosis? SNOMED &#x27;Old myocardial infarction&#x27; (a history code) is a descendant of &#x27;Myocardial infarction&#x27;.&quot;
+    chosen: &quot;Myocardial infarction (4329847) with descendants, excluding Old myocardial infarction (314666) with its descendants.&quot;
+    why: &quot;&#x27;First MI&#x27; is an acute event; a history code does not date one. A person whose earliest code is &#x27;old MI&#x27; and who later has an acute MI enters at the acute one.&quot;
+  - id: D2
+    question: &quot;&#x27;Between 2001–2006&#x27;: which days are included?&quot;
+    chosen: &quot;2001-01-01 to 2006-12-31, both included; the earliest MI must fall in that range (an earlier MI excludes the person).&quot;
+    why: &quot;The earliest diagnosis is the index date and must be a coded diagnosis in 2001–2006.&quot;
+  - id: D3
+    question: &quot;&#x27;Aged 35 to 90&#x27;: at which date, and are 35 and 90 included?&quot;
+    chosen: &quot;At the index date, both included. Age is computed by Circe as year of index minus year of birth.&quot;
+    why: &quot;Usual reading in cohort studies; Circe cannot compute exact age in days.&quot;
+  - id: D4
+    question: &quot;&#x27;Died within 7 d of the index date&#x27;: is day 7 included?&quot;
+    chosen: &quot;Death on days 0 to 7 after index excludes; death on day 8 or later does not.&quot;
+    why: &quot;&#x27;Within 7 days&#x27; read as inclusive.&quot;
+  - id: D5
+    question: &quot;&#x27;Prior to the index date&#x27;: does a record on the index day count, and does the search cover the whole record or only the current observation period?&quot;
+    chosen: &quot;Strictly before the index day; whole record (IgnoreObservationPeriod).&quot;
+    why: &quot;&#x27;Prior&#x27; excludes the same day. The text does not restrict the look-back, so all recorded history is used.&quot;
+  - id: D6
+    question: &quot;&#x27;Pregnant less than 3 mo before the index date&#x27;: how is pregnancy recorded, and what window?&quot;
+    chosen: &quot;A Pregnancy record (4299535 and descendants) on days -90 to -1.&quot;
+    why: &quot;3 months taken as 90 days. Records on the index day are not &#x27;before&#x27;. A pregnancy recorded earlier that may still be ongoing is not detected: OMOP has no reliable pregnancy episode without a dedicated algorithm.&quot;
+  - id: D7
+    question: &quot;&#x27;Registered ... 3 mo after the index date (unless they died within that time)&#x27;.&quot;
+    chosen: &quot;Observation period ending 90 or more days after index, OR a death record on days 0 to 90 after index.&quot;
+    why: &quot;In OMOP, death usually ends the observation period, so a plain 90-day post-index observation requirement would drop people who died on days 8–89, which the text keeps.&quot;
+  - id: N1
+    question: &quot;&#x27;Data from the practice fulfilled GPRD standards of data completeness&#x27;.&quot;
+    chosen: &quot;Not represented: in OMOP, the observation period already stands for the time a person&#x27;s data are usable.&quot;
+    why: &quot;No OMOP field holds practice-level data quality.&quot;
+  - id: N2
+    question: &quot;Results section: patients with missing covariate data (e.g. haemoglobin) were left out of the analysis.&quot;
+    chosen: &quot;Not part of the cohort.&quot;
+    why: &quot;Analysis exclusion, not a cohort criterion; and not in the excerpts.&quot;</pre>
+</details>
+</details>
+
+<details class="step">
+<summary><h3><span class="num">3</span>Concepts</h3></summary>
+<p class="out"><b>Output</b> · <code>vocabulary.yaml</code> (12 concepts and their ancestor rows); <code>case.yaml</code>: <code>vocabulary_version</code></p>
+<p>Concepts are looked up in Athena (athena.ohdsi.org; search requires no account). Only <b>standard</b> concepts are used:
+the most general one that matches the text, with <b>descendants</b>. The hierarchy is then inspected, and descendants that
+must not count are excluded.</p>
+
+<figure>
+<svg viewBox="0 0 860 190" width="100%" role="img" aria-label="MI hierarchy with history codes excluded">
+  <rect x="300" y="10" width="260" height="40" rx="8" fill="#e3f2e8" stroke="#2e7d4f"/>
+  <text x="430" y="35" text-anchor="middle" font-size="14"><tspan font-weight="600">Myocardial infarction</tspan> 4329847 ✓</text>
+  <line x1="430" y1="50" x2="180" y2="88" stroke="#8a939e"/><line x1="430" y1="50" x2="430" y2="88" stroke="#8a939e"/><line x1="430" y1="50" x2="690" y2="88" stroke="#8a939e"/>
+  <rect x="60" y="88" width="240" height="36" rx="8" fill="#e3f2e8" stroke="#2e7d4f"/>
+  <text x="180" y="111" text-anchor="middle" font-size="13.5">Acute myocardial infarction ✓</text>
+  <rect x="330" y="88" width="200" height="36" rx="8" fill="#f5f7f9" stroke="#d8dde3"/>
+  <text x="430" y="111" text-anchor="middle" font-size="13.5" fill="#5b6470">… other subtypes ✓</text>
+  <rect x="560" y="88" width="260" height="36" rx="8" fill="#f8e4e0" stroke="#b3412f"/>
+  <text x="690" y="111" text-anchor="middle" font-size="13.5"><tspan font-weight="600">Old myocardial infarction</tspan> ✕ excluded</text>
+  <line x1="690" y1="124" x2="690" y2="146" stroke="#8a939e"/>
+  <rect x="570" y="146" width="240" height="34" rx="8" fill="#f8e4e0" stroke="#b3412f" stroke-dasharray="4 3"/>
+  <text x="690" y="168" text-anchor="middle" font-size="13">Old anterior MI… ✕ also excluded</text>
+  <text x="40" y="170" font-size="13" fill="#5b6470">Angina pectoris: sibling, not a descendant → not included</text>
+</svg>
+</figure>
+<p>When the text lists conditions, each one gets its own concept. The vocabulary version is recorded
+(R001: <code>v5.0 27-FEB-25</code>).</p>
+<details class="file"><summary>R001 · <code>vocabulary.yaml</code></summary>
+<pre># Vocabulary subset for R001. OMOP vocabulary v5.0 27-FEB-25, read on 2026-12-17 from
+# the public OHDSI WebAPI (atlas-demo.ohdsi.org/WebAPI/vocabulary). Only the concepts the test
+# patients use, and the ancestor rows between them.
+
+concept:
+  - {concept_id: 4329847, concept_name: &quot;Myocardial infarction&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;22298006&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 312327, concept_name: &quot;Acute myocardial infarction&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;57054005&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 314666, concept_name: &quot;Old myocardial infarction&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;1755008&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 4119949, concept_name: &quot;Old anterior myocardial infarction&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;233839009&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 321318, concept_name: &quot;Angina pectoris&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;194828000&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 314383, concept_name: &quot;Myocarditis&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;50920009&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 312653, concept_name: &quot;Acute myocarditis&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;46701001&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 441589, concept_name: &quot;Endocarditis&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;56819008&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 4138837, concept_name: &quot;Pericarditis&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;3238004&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 4281749, concept_name: &quot;Heart valve disorder&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;368009&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 312723, concept_name: &quot;Congenital heart disease&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Disorder, standard_concept: S, concept_code: &quot;13213009&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+  - {concept_id: 4299535, concept_name: &quot;Pregnancy&quot;, domain_id: Condition, vocabulary_id: SNOMED, concept_class_id: Clinical Finding, standard_concept: S, concept_code: &quot;77386006&quot;, valid_start_date: 2002-01-31, valid_end_date: 2099-12-31, invalid_reason: null}
+
+concept_ancestor:
+  # self rows (every concept is its own ancestor at level 0)
+  - {ancestor_concept_id: 4329847, descendant_concept_id: 4329847, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 312327, descendant_concept_id: 312327, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 314666, descendant_concept_id: 314666, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 4119949, descendant_concept_id: 4119949, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 321318, descendant_concept_id: 321318, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 314383, descendant_concept_id: 314383, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 312653, descendant_concept_id: 312653, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 441589, descendant_concept_id: 441589, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 4138837, descendant_concept_id: 4138837, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 4281749, descendant_concept_id: 4281749, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 312723, descendant_concept_id: 312723, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  - {ancestor_concept_id: 4299535, descendant_concept_id: 4299535, min_levels_of_separation: 0, max_levels_of_separation: 0}
+  # MI hierarchy
+  - {ancestor_concept_id: 4329847, descendant_concept_id: 312327, min_levels_of_separation: 1, max_levels_of_separation: 1}
+  - {ancestor_concept_id: 4329847, descendant_concept_id: 314666, min_levels_of_separation: 1, max_levels_of_separation: 1}
+  - {ancestor_concept_id: 4329847, descendant_concept_id: 4119949, min_levels_of_separation: 2, max_levels_of_separation: 2}
+  - {ancestor_concept_id: 314666, descendant_concept_id: 4119949, min_levels_of_separation: 1, max_levels_of_separation: 1}
+  # myocarditis
+  - {ancestor_concept_id: 314383, descendant_concept_id: 312653, min_levels_of_separation: 1, max_levels_of_separation: 1}</pre>
+</details>
+<details class="file"><summary>R001 · <code>case.yaml</code> · <code>vocabulary_version</code></summary>
+<pre>vocabulary_version: &quot;v5.0 27-FEB-25&quot;</pre>
+</details>
+</details>
+
+<details class="step">
+<summary><h3><span class="num">4</span>Reference definition</h3></summary>
+<p class="out"><b>Output</b> · <code>reference.json</code> (3 concept sets, entry event, 4 inclusion rules)</p>
+<p>The <code>reference.json</code> of R001 serves as a template: it contains an instance of each common construct. It is checked with:</p>
+<pre>uv run cohort-bench check cases/R001_shah2011_first_mi --readable</pre>
+<p><code>--readable</code> prints the definition in natural language. This readout is compared sentence by sentence with the
+criteria, which is the most efficient way to detect errors in the JSON:</p>
+<pre><span class="dim">### Cohort Entry Events</span>
+People with continuous observation of 90 days before event may enter the cohort when observing:
+condition occurrence of 'Myocardial infarction (acute, not history codes)' for the first time in
+the person's history, who are between 35 and 90 years old; starting between January 1, 2001 and
+December 31, 2006.
+<span class="dim">#### 4. O2 Observed 90 days after index, unless died within 90 days</span>
+Entry events with any of the following criteria:
+  1. having at least 1 observation period, starting on or before cohort entry start date and ending 90 days after …
+  2. having at least 1 death of any form, starting between 0 days after and 90 days after …</pre>
+<div class="note">Definitions must not be saved in the public ATLAS demo: anything stored there is publicly visible, which would contaminate the case.</div>
+<details class="file"><summary>R001 · <code>reference.json</code> · concept set 0 and rule O2</summary>
+<pre>&quot;ConceptSets&quot;: [
+{
+  &quot;id&quot;: 0,
+  &quot;name&quot;: &quot;Myocardial infarction (acute, not history codes)&quot;,
+  &quot;expression&quot;: {
+    &quot;items&quot;: [
+      {
+        &quot;concept&quot;: {
+          &quot;CONCEPT_ID&quot;: 4329847,
+          &quot;CONCEPT_NAME&quot;: &quot;Myocardial infarction&quot;,
+          &quot;DOMAIN_ID&quot;: &quot;Condition&quot;,
+          &quot;VOCABULARY_ID&quot;: &quot;SNOMED&quot;,
+          &quot;CONCEPT_CODE&quot;: &quot;22298006&quot;,
+          &quot;STANDARD_CONCEPT&quot;: &quot;S&quot;
+        },
+        &quot;isExcluded&quot;: false,
+        &quot;includeDescendants&quot;: true,
+        &quot;includeMapped&quot;: false
+      },
+      {
+        &quot;concept&quot;: {
+          &quot;CONCEPT_ID&quot;: 314666,
+          &quot;CONCEPT_NAME&quot;: &quot;Old myocardial infarction&quot;,
+          &quot;DOMAIN_ID&quot;: &quot;Condition&quot;,
+          &quot;VOCABULARY_ID&quot;: &quot;SNOMED&quot;,
+          &quot;CONCEPT_CODE&quot;: &quot;1755008&quot;,
+          &quot;STANDARD_CONCEPT&quot;: &quot;S&quot;
+        },
+        &quot;isExcluded&quot;: true,
+        &quot;includeDescendants&quot;: true,
+        &quot;includeMapped&quot;: false
+      }
+    ]
+  }
+}
+<span class="dim">…</span>
+&quot;InclusionRules&quot;: [
+{
+  &quot;name&quot;: &quot;O2 Observed 90 days after index, unless died within 90 days&quot;,
+  &quot;expression&quot;: {
+    &quot;Type&quot;: &quot;ANY&quot;,
+    &quot;CriteriaList&quot;: [
+      {
+        &quot;Criteria&quot;: {
+          &quot;ObservationPeriod&quot;: {}
+        },
+        &quot;StartWindow&quot;: {
+          &quot;Start&quot;: {
+            &quot;Coeff&quot;: -1
+          },
+          &quot;End&quot;: {
+            &quot;Days&quot;: 0,
+            &quot;Coeff&quot;: 1
+          },
+          &quot;UseIndexEnd&quot;: false,
+          &quot;UseEventEnd&quot;: false
+        },
+        &quot;EndWindow&quot;: {
+          &quot;Start&quot;: {
+            &quot;Days&quot;: 90,
+            &quot;Coeff&quot;: 1
+          },
+          &quot;End&quot;: {
+            &quot;Coeff&quot;: 1
+          },
+          &quot;UseIndexEnd&quot;: false,
+          &quot;UseEventEnd&quot;: true
+        },
+        &quot;RestrictVisit&quot;: false,
+        &quot;IgnoreObservationPeriod&quot;: false,
+        &quot;Occurrence&quot;: {
+          &quot;Type&quot;: 2,
+          &quot;Count&quot;: 1
+        }
+      },
+      {
+        &quot;Criteria&quot;: {
+          &quot;Death&quot;: {}
+        },
+        &quot;StartWindow&quot;: {
+          &quot;Start&quot;: {
+            &quot;Days&quot;: 0,
+            &quot;Coeff&quot;: 1
+          },
+          &quot;End&quot;: {
+            &quot;Days&quot;: 90,
+            &quot;Coeff&quot;: 1
+          },
+          &quot;UseIndexEnd&quot;: false,
+          &quot;UseEventEnd&quot;: false
+        },
+        &quot;RestrictVisit&quot;: false,
+        &quot;IgnoreObservationPeriod&quot;: true,
+        &quot;Occurrence&quot;: {
+          &quot;Type&quot;: 2,
+          &quot;Count&quot;: 1
+        }
+      }
+    ],
+    &quot;DemographicCriteriaList&quot;: [],
+    &quot;Groups&quot;: []
+  }
+}</pre>
+</details>
+</details>
+
+<details class="step">
+<summary><h3><span class="num">5</span>Test patients</h3></summary>
+<p class="out"><b>Output</b> · <code>patients.yaml</code> (35 patients with expected eras); <code>case.yaml</code>: <code>patient_defaults</code></p>
+<p>Each criterion gets <b>one patient that just meets it and one that just fails it</b>. In addition: one patient that meets
+everything, one with no relevant events, one per listed concept, and one per decision. Patients are identical except for
+the feature under test (R001: male born 1945, MI on 2003-05-10).</p>
+
+<figure>
+<svg id="pairs" viewBox="0 0 860 540" width="100%" role="img" aria-label="Pairs of test patients at the boundary of each criterion"></svg>
+<figcaption>Five pairs drawn from the 35 R001 test patients. Grey bar: observation period. Blue dot: the MI (day 0). Patients in each pair differ by one day.</figcaption>
+</figure>
+
+<p>Each patient is a YAML block. Patient 20 illustrates decision D7:</p>
+<pre>- id: 20
+  type: DEATH
+  criterion: [X1, O2]
+  purpose: "Dies on day 8: survives the 7 days, and is kept although observed &lt; 90 days (D7)"
+  expected: {eras: [[2003-05-10, 2003-05-18]]}      <span class="dim"># in the cohort from index to death</span>
+  person: {sex: M, birth: 1945-06-15}
+  observation: [[1995-01-01, 2003-05-18]]          <span class="dim"># observation ends at death</span>
+  events:
+    - {domain: condition, concept: 4329847, start: 2003-05-10}
+    - {domain: death, start: 2003-05-18}</pre>
+<p>The <code>expected</code> field lists the periods (<b>eras</b>) the patient spends in the cohort, as
+<code>[start, end]</code> pairs; <code>{eras: []}</code> means the patient never enters. It is written by hand, from the
+criteria and the patient's timeline:</p>
+<ol>
+  <li>Go through the criteria in order. If any one fails, the result is <code>eras: []</code>.</li>
+  <li>Otherwise the era starts on the index date: the date of the entry event (E criteria).</li>
+  <li>The era ends where the exit criterion says (S criteria). In R001, S1: the last day of the observation period that
+  contains the index date. Death usually closes the observation period, so a patient who dies is in the cohort until
+  the death date.</li>
+  <li>One era per entry. R001 admits only the first MI, so a patient has at most one era. In a cohort that admits
+  repeated entries, each qualifying entry gives an era, and overlapping eras are merged.</li>
+</ol>
+<p>Patient 20, worked through:</p>
+<table>
+  <tr><th>Criterion</th><th>Patient 20</th><th></th></tr>
+  <tr><td>E1–E3 first MI, 2001–2006, age 35–90</td><td>MI 2003-05-10; age 2003 − 1945 = 58</td><td>✓</td></tr>
+  <tr><td>O1 90 days observed before</td><td>observed since 1995</td><td>✓</td></tr>
+  <tr><td>X1 no death on days 0–7</td><td>dies on day 8</td><td>✓</td></tr>
+  <tr><td>X2, X3 no prior cardiac condition, no pregnancy</td><td>none recorded</td><td>✓</td></tr>
+  <tr><td>O2 observed to day 90, or death by day 90</td><td>observation ends on day 8, but death on day 8</td><td>✓</td></tr>
+  <tr><td>S1 exit at end of observation</td><td>observation ends 2003-05-18</td><td style="white-space:nowrap"><b>era 2003-05-10 to 2003-05-18</b></td></tr>
+</table>
+<p><b>From YAML to the test database.</b> The tools turn the test patients into an OMOP database: all patients of the
+case in one DuckDB database, created in memory for each run and discarded afterwards. Each patient's <code>id</code> becomes
+its <code>person_id</code>. Patient 20 gives these rows:</p>
+<table>
+  <tr><th>YAML</th><th>OMOP table</th><th>Row</th></tr>
+  <tr><td><code>person: {sex: M, birth: 1945-06-15}</code></td><td><code>person</code></td><td>person 20, gender 8507 (male), born 1945-06-15</td></tr>
+  <tr><td><code>observation: [[1995-01-01, 2003-05-18]]</code></td><td><code>observation_period</code></td><td>person 20, 1995-01-01 to 2003-05-18</td></tr>
+  <tr><td><code>{domain: condition, concept: 4329847, start: 2003-05-10}</code></td><td><code>condition_occurrence</code></td><td>person 20, concept 4329847, 2003-05-10, type EHR</td></tr>
+  <tr><td><code>{domain: death, start: 2003-05-18}</code></td><td><code>death</code></td><td>person 20, 2003-05-18</td></tr>
+</table>
+<p>A patient without an <code>observation</code> line takes <code>patient_defaults.observation</code> from
+<code>case.yaml</code>. Each <code>domain</code> value maps to its table: <code>condition</code>, <code>drug</code>,
+<code>procedure</code>, <code>measurement</code>, <code>observation</code>, <code>visit</code>, <code>death</code>.
+<code>vocabulary.yaml</code> fills the <code>concept</code> and <code>concept_ancestor</code> tables, without which
+"with descendants" cannot be resolved: patient 3, whose only MI is coded as "Acute myocardial infarction" (312327), is found
+only because the database records 312327 as a descendant of 4329847.</p>
+
+<p><b>Who runs what on it.</b> The same database is used at two moments, with the same comparison:</p>
+<figure>
+<svg viewBox="0 0 860 170" width="100%" role="img" aria-label="Test patients become a database; check runs the reference and score runs a system's definition on it; both outputs are compared with the expected results">
+  <defs>
+    <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a939e"/></marker>
+  </defs>
+  <rect x="10" y="55" width="170" height="60" rx="8" fill="#e3f2e8" stroke="#2e7d4f"/>
+  <text x="95" y="80" text-anchor="middle" font-size="13" font-family="ui-monospace, Menlo, monospace">patients.yaml</text>
+  <text x="95" y="100" text-anchor="middle" font-size="13" font-family="ui-monospace, Menlo, monospace">vocabulary.yaml</text>
+  <line x1="180" y1="85" x2="212" y2="85" stroke="#8a939e" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <rect x="215" y="55" width="150" height="60" rx="8" fill="#f5f7f9" stroke="#d8dde3"/>
+  <text x="290" y="80" text-anchor="middle" font-size="13.5" font-weight="600">OMOP database</text>
+  <text x="290" y="100" text-anchor="middle" font-size="12.5" fill="#5b6470">DuckDB, in memory</text>
+  <line x1="365" y1="78" x2="397" y2="42" stroke="#8a939e" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="365" y1="92" x2="397" y2="128" stroke="#8a939e" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <rect x="400" y="10" width="215" height="54" rx="8" fill="#fbf0d9" stroke="#a86b00"/>
+  <text x="414" y="32" font-size="13.5"><tspan font-weight="600" font-family="ui-monospace, Menlo, monospace">check</tspan> runs reference.json</text>
+  <text x="414" y="52" font-size="12.5" fill="#5b6470">while writing the case</text>
+  <rect x="400" y="106" width="215" height="54" rx="8" fill="#e5eef8" stroke="#2f6db5"/>
+  <text x="414" y="128" font-size="13.5"><tspan font-weight="600" font-family="ui-monospace, Menlo, monospace">score</tspan> runs a system's JSON</text>
+  <text x="414" y="148" font-size="12.5" fill="#5b6470">when evaluating a system</text>
+  <line x1="615" y1="42" x2="647" y2="78" stroke="#8a939e" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="615" y1="128" x2="647" y2="92" stroke="#8a939e" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <rect x="650" y="55" width="200" height="60" rx="8" fill="#1e2329"/>
+  <text x="750" y="80" text-anchor="middle" font-size="13.5" fill="#e6e9ed">eras per person</text>
+  <text x="750" y="100" text-anchor="middle" font-size="12.5" fill="#7fd19b">compared with expected</text>
+</svg>
+</figure>
+<ul>
+  <li><b>While writing the case</b> (<code>check</code>): the reference is run on the database. An era that differs from
+  <code>expected</code> means that either the reference or the label is wrong.</li>
+  <li><b>When evaluating a system</b> (<code>score</code>): the system receives only the <code>description</code> and returns
+  a Circe definition. The scorer builds the same database, runs that definition and compares its eras with the same
+  <code>expected</code>. The system never sees the test patients or the database.</li>
+</ul>
+<p>In both cases the output is compared with the <code>expected</code> written by the author, not with the output of the
+reference: the expected results are the answer key for every system. For the same reason, they are never copied from
+the output of the reference: a label taken from the reference agrees with it by construction, and the test can no longer
+reveal an error in it. When <code>check</code> and the hand-written label disagree, the cause is found as described in
+step 6.</p>
+<details class="file"><summary>R001 · <code>patients.yaml</code> · header and patients 1–3</summary>
+<pre># Test patients for R001 (first MI, Shah et al. 2011).
+# Unless stated: observation 1995-01-01..2015-12-31, male born 1945-06-15, index MI 2003-05-10.
+# Dates relative to the index: day -90 = 2003-02-09, day -91 = 2003-02-08, day 89 = 2003-08-07,
+# day 90 = 2003-08-08.
+
+# --- Entry event (E1) and concept set 0 ----------------------------------------------------
+
+- id: 1
+  type: BASE
+  criterion: [E1]
+  purpose: &quot;MI in 2003, no exclusions: in until end of observation&quot;
+  expected: {eras: [[2003-05-10, 2015-12-31]]}
+  person: {sex: M, birth: 1945-06-15}
+  events:
+    - {domain: condition, concept: 4329847, start: 2003-05-10}
+
+- id: 2
+  type: EMPTY
+  criterion: [E1]
+  purpose: &quot;No MI record: out&quot;
+  expected: {eras: []}
+  person: {sex: M, birth: 1945-06-15}
+  events: []
+
+- id: 3
+  type: DESC
+  criterion: [E1]
+  purpose: &quot;Only &#x27;Acute myocardial infarction&#x27;, a descendant: in&quot;
+  expected: {eras: [[2003-05-10, 2015-12-31]]}
+  person: {sex: M, birth: 1945-06-15}
+  events:</pre>
+</details>
+<details class="file"><summary>R001 · <code>case.yaml</code> · <code>patient_defaults</code></summary>
+<pre>patient_defaults:
+  observation: [[1995-01-01, 2015-12-31]]</pre>
+</details>
+</details>
+
+<details class="step">
+<summary><h3><span class="num">6</span>Testing the reference</h3></summary>
+<p class="out"><b>Output</b> · a run with every patient as expected; <code>case.yaml</code>: <code>authoring.check_warnings</code></p>
+<pre>uv run cohort-bench check cases/R001_shah2011_first_mi
+<span class="ok">ok  </span> p19  DEATH    X1      expected out
+<span class="ok">ok  </span> p20  DEATH    X1,O2   expected 2003-05-10..2003-05-18
+<span class="ok">ok  </span> p21  OBS      O2      expected out
+<span class="dim">…</span>
+35/35 patients as expected</pre>
+<p>With rule O2 written without the death exception, the output would be:</p>
+<pre><span class="fail">FAIL</span> p20  DEATH    X1,O2   expected 2003-05-10..2003-05-18   got out</pre>
+<table>
+  <tr><th>Cause of a failing patient</th><th>Action</th></tr>
+  <tr><td>patient built incorrectly (date, concept, missing vocabulary row)</td><td>fix the patient</td></tr>
+  <tr><td>expected result reasoned incorrectly</td><td>fix the label and record why</td></tr>
+  <tr><td>reference does not implement the criteria</td><td>fix the reference and re-read the readout</td></tr>
+</table>
+<p>A label is never changed only to make a test pass. Validator warnings printed by <code>check</code> are read and their
+cause recorded in <code>authoring.check_warnings</code> (R001 prints six, all harmless, explained in four lines).</p>
+<details class="file"><summary>R001 · <code>case.yaml</code> · <code>authoring.check_warnings</code></summary>
+<pre># Who did what (guide, steps 6-7). Not released.
+authoring:
+  author: null              # initials
+  check_warnings:           # each validator warning printed by `check`, and why it is harmless
+    - &quot;Death criteria without concept set (X1, O2): any death counts, as intended.&quot;
+    - &quot;Death criteria in X1 and O2 duplicate/contradict each other: X1 excludes deaths on days 0-7, O2 accepts deaths on days 0-90; together they keep deaths on days 8-90 (D7).&quot;
+    - &quot;X3 window differs from the common pattern: -90..-1 is the window of D6.&quot;
+    - &quot;No record type specified: record type is not restricted by the text.&quot;</pre>
+</details>
+</details>
+
+<details class="step">
+<summary><h3><span class="num">7</span>Second review</h3></summary>
+<p class="out"><b>Output</b> · <code>case.yaml</code>: <code>authoring.second_reviewer</code></p>
+<p>A second person, not involved in the case, reviews it in full against the checklist below. Corrections are made
+directly in the case files; points the two cannot settle are escalated. The reviewer's initials are recorded for internal
+tracking.</p>
+<details class="file"><summary><code>case.yaml</code> · <code>authoring</code> once the case is closed (illustrative values)</summary>
+<pre>authoring:
+  author: AB
+  check_warnings:
+    - &quot;Death criteria without concept set (X1, O2): any death counts, as intended.&quot;
+    - ...
+  second_reviewer: CD</pre>
+</details>
+</details>
+
+<!-- ============================================================ -->
+<h2>Closing checklist</h2>
+<div class="two">
+<div class="card"><h4>Second review</h4><ul class="check">
+  <li>excerpts are verbatim and complete</li>
+  <li>each criterion matches its quote</li>
+  <li>each decision is reasonable, or flagged for discussion</li>
+  <li>concepts verified in Athena</li>
+  <li>readout matches the criteria</li>
+  <li>each label derived from the criteria</li>
+</ul></div>
+<div class="card"><h4>Case closed when</h4><ul class="check">
+  <li><code>check</code> reports every patient as expected</li>
+  <li>validator warnings are explained</li>
+  <li>review points are resolved or escalated</li>
+  <li>author and reviewer are recorded in <code>case.yaml</code></li>
+</ul></div>
+</div>
+
+<h2>Circe semantics to keep in mind</h2>
+<div class="cards">
+  <div class="card"><h4>Age is computed by year</h4><p>Year of the index date minus year of birth. Exact age in days is not available.</p></div>
+  <div class="card"><h4>Death ends observation</h4><p>Requiring observation after index excludes patients who die. "Unless they died" requires an OR rule.</p></div>
+  <div class="card"><h4>"Before" excludes the same day</h4><p>Whether the index day counts is a decision, and it is tested with a patient.</p></div>
+</div>
+
+</main>
+
+<script>
+// Draws the patient pairs of step 5 (R001 patients; days relative to the index MI).
+(function () {
+  const pairs = [
+    { t: "O1 · observed for at least 90 days before", rows: [
+      { id: 17, obs: [-90, 120], ev: [], inn: true,  note: "observation starts on day −90" },
+      { id: 18, obs: [-89, 120], ev: [], inn: false, note: "starts on day −89" } ] },
+    { t: "X1 · no death on days 0 to 7", rows: [
+      { id: 19, obs: [-120, 7], ev: [{ d: 7, k: "✝", c: "#1f2328" }], inn: false, note: "dies on day 7" },
+      { id: 20, obs: [-120, 8], ev: [{ d: 8, k: "✝", c: "#1f2328" }], inn: true,  note: "dies on day 8" } ] },
+    { t: "O2 · observed up to day 90 (or death before)", rows: [
+      { id: 21, obs: [-120, 89], ev: [], inn: false, note: "leaves the practice on day 89, alive" },
+      { id: 22, obs: [-120, 90], ev: [], inn: true,  note: "leaves on day 90" } ] },
+    { t: "X3 · no pregnancy record on days −90 to −1", rows: [
+      { id: 33, obs: [-120, 120], ev: [{ d: -90, k: "P", c: "#b3412f" }], inn: false, note: "pregnancy recorded on day −90" },
+      { id: 34, obs: [-120, 120], ev: [{ d: -91, k: "P", c: "#b3412f" }], inn: true,  note: "pregnancy recorded on day −91" } ] },
+    { t: "X2 · no other cardiac condition before (D5)", rows: [
+      { id: 24, obs: [-120, 120], ev: [{ d: -480, k: "M", c: "#b3412f" }], inn: false, note: "myocarditis in 2002" },
+      { id: 31, obs: [-120, 120], ev: [{ d: 0, k: "M", c: "#b3412f" }], inn: true,  note: "myocarditis on the index day" } ] },
+  ];
+  const svg = document.getElementById("pairs");
+  const NS = "http://www.w3.org/2000/svg";
+  const x0 = 70, x1 = 520, dmin = -120, dmax = 120;
+  const X = d => x0 + (Math.max(dmin, Math.min(dmax, d)) - dmin) / (dmax - dmin) * (x1 - x0);
+  const el = (tag, attrs, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = text;
+    svg.appendChild(e); return e;
+  };
+  for (const d of [-90, 0, 90]) {
+    el("line", { x1: X(d), y1: 24, x2: X(d), y2: 530, stroke: d === 0 ? "#2f6db5" : "#d8dde3", "stroke-dasharray": d === 0 ? "" : "3 3" });
+    el("text", { x: X(d), y: 18, "text-anchor": "middle", "font-size": 12, fill: "#5b6470" }, d === 0 ? "day 0" : (d > 0 ? "+" : "−") + Math.abs(d));
+  }
+  let y = 34;
+  for (const p of pairs) {
+    el("text", { x: 0, y: y + 12, "font-size": 13.5, "font-weight": 600 }, p.t);
+    y += 22;
+    for (const r of p.rows) {
+      el("text", { x: 0, y: y + 14, "font-size": 13, fill: "#5b6470" }, "p" + r.id);
+      el("rect", { x: X(r.obs[0]), y: y + 5, width: X(r.obs[1]) - X(r.obs[0]), height: 10, rx: 3, fill: "#d8dde3" });
+      if (r.obs[0] <= dmin) el("text", { x: X(dmin) - 12, y: y + 14, "font-size": 12, fill: "#8a939e" }, "◂");
+      if (r.obs[1] >= dmax) el("text", { x: X(dmax) + 3, y: y + 14, "font-size": 12, fill: "#8a939e" }, "▸");
+      el("circle", { cx: X(0), cy: y + 10, r: 6, fill: "#2f6db5" });
+      for (const e of r.ev) {
+        const cx = X(e.d);
+        el("rect", { x: cx - 8, y: y - 2, width: 16, height: 18, rx: 3, fill: "#fff", stroke: e.c });
+        el("text", { x: cx, y: y + 12, "text-anchor": "middle", "font-size": 11.5, "font-weight": 700, fill: e.c }, e.k);
+      }
+      el("rect", { x: 538, y: y + 1, width: 58, height: 18, rx: 9, fill: r.inn ? "#e3f2e8" : "#f8e4e0" });
+      el("text", { x: 567, y: y + 14, "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: r.inn ? "#2e7d4f" : "#b3412f" }, r.inn ? "in" : "out");
+      el("text", { x: 608, y: y + 14, "font-size": 13 }, r.note);
+      y += 30;
+    }
+    y += 14;
+  }
+  for (const l of svg.querySelectorAll("line")) l.setAttribute("y2", y - 16);
+  el("text", { x: 0, y: y - 2, "font-size": 12, fill: "#5b6470" }, "✝ death · P pregnancy · M myocarditis · ◂ ▸ bar continues beyond the plot");
+  svg.setAttribute("viewBox", `0 0 860 ${y + 6}`);
+})();
+</script>
+<script>
+document.querySelectorAll('.toggle a').forEach(a => a.addEventListener('click', e => {
+  e.preventDefault();
+  document.querySelectorAll('details.step').forEach(d => d.open = a.dataset.open === '1');
+}));
+</script>
+</body>
+</html>
